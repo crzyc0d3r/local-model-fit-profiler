@@ -1,8 +1,8 @@
-# local-model-fit-profiler
+# Local model fit and speed estimates
 
-A command-line tool that profiles the machine it runs on and recommends which local LLM
-configurations (model x quantization x context size) actually **fit** and how fast they
-will **decode**, with agent workloads in mind.
+Estimate which combinations of model, quantization and context size fit your machine. The command-line profiler uses local memory measurements to predict a range of decoding speeds for agent workloads.
+
+[Run the project](#running-it) · [Code map](#code-map)
 
 ```bash
 pip install -r requirements.txt
@@ -34,14 +34,16 @@ Four axes interact, and the usual forum advice only looks at the first one:
 
 ### Why measured bandwidth beats forum configs
 
-Decode is **bandwidth-bound, not compute-bound**: to emit one token the runtime streams
-every active weight plus the whole KV cache through the memory bus once. So
+The model assumes bandwidth-limited decoding. Each step reads the active weights
+and KV cache once. With bandwidth $`B`$ in bytes per second and efficiency $`\eta`$, the estimated rate is
 
-```
-tok/s  ~=  memory bandwidth / (active_params x bytes_per_param + kv_bytes_per_token x context)  x  efficiency
+```math
+\mathrm{tokens/s} \approx \frac{\eta B}{P b + K C}
 ```
 
-with an efficiency band of roughly 0.5-0.8 for good kernels. Two machines with the same
+Here $`P`$ is the number of active parameters, $`b`$ is bytes per parameter,
+$`K`$ is KV bytes per token and $`C`$ is the context length. The example assumes
+an efficiency of 0.5–0.8. Two machines with the same
 "32 GB of RAM" can differ by 3x in bandwidth (dual-channel DDR4 laptop vs. a unified-memory
 desktop chip), which is why a configuration that "runs great" for one forum poster crawls
 on your box. The profiler therefore **measures** the copy bandwidth with numpy (several
@@ -107,20 +109,7 @@ How the pieces fit: `hardware.py` produces a `HardwareProfile`; `fit.py` turns i
 catalog entry into `FitResult`s; `recommend.py` scores and buckets them; `harness_config.py`
 renders the top pick; `__main__.py` wires the steps and handles output.
 
-```mermaid
-flowchart LR
-  HW["hardware.py<br/>detect CPU / RAM / VRAM / unified<br/>measure copy bandwidth + decode proxy"] --> HP["HardwareProfile"]
-  HP --> MB["MemoryBudget<br/>usable RAM/VRAM, bandwidths"]
-  OV["--ram-gb --vram-gb --bandwidth-gbs<br/>(what-if overrides)"] --> MB
-  CAT["catalog.py<br/>ModelSpec size classes"] --> FIT
-  MB --> FIT["fit.py evaluate_all()<br/>footprint = weights + KV(ctx x parallel) + overhead<br/>tok/s = bandwidth / bytes per token x 0.5-0.8"]
-  FIT --> FR["FitResult per (model, bits, context)"]
-  FR --> REC["recommend.py<br/>quality vs speed, --slider"]
-  REC --> TAB["fastest / balanced / smartest tables"]
-  REC --> TOP["top pick"]
-  TOP --> HC["harness_config.py<br/>Modelfile, llama-server.sh, recommendation.json"]
-  FR --> JSON["--json"]
-```
+![Local model fit and speed estimates · Architecture and data flow](docs/architecture.svg)
 
 ## Running it
 
