@@ -73,7 +73,7 @@ into the generated config so the per-request context is what you asked for.
    MoE 35B-A3B and 120B-A5B, two small drafters) with layers, KV heads, head dims, max
    context, QAT flag and bit widths; `weights_bytes()` and `kv_bytes_per_token()`.
 3. **Fit** (`profiler/fit.py`): for each (model, bits, context) the footprint
-   `weights + KV(context x concurrency) + overhead`, where it lives (GPU, unified memory,
+   $`\mathrm{weights}+K C\cdot\mathrm{concurrency}+\mathrm{overhead}`$, where it lives (GPU, unified memory,
    partial offload, CPU, or nowhere), predicted tok/s range at full and empty context, a
    qualitative accuracy label, and whether a speculative-decoding drafter from the same
    family fits alongside.
